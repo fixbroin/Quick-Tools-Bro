@@ -61,14 +61,53 @@ function getStarMetrics(w: number, h: number) {
   return { coreRx, coreRy, pad };
 }
 
+function gaussianBlur1D(src: Float32Array, w: number, h: number, sigma: number): Float32Array {
+  if (sigma <= 0.1) return src;
+  const radius = Math.ceil(sigma * 3);
+  const kernel: number[] = [];
+  let sum = 0;
+  for (let i = -radius; i <= radius; i++) {
+    const v = Math.exp(-(i * i) / (2 * sigma * sigma));
+    kernel.push(v);
+    sum += v;
+  }
+  for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
+
+  const tmp = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const sx = Math.max(0, Math.min(w - 1, x + k));
+        acc += src[y * w + sx] * kernel[k + radius];
+      }
+      tmp[y * w + x] = acc;
+    }
+  }
+
+  const dst = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const sy = Math.max(0, Math.min(h - 1, y + k));
+        acc += tmp[sy * w + x] * kernel[k + radius];
+      }
+      dst[y * w + x] = acc;
+    }
+  }
+  return dst;
+}
+
 function buildUnblendMasks(
   videoWidth: number,
   videoHeight: number,
   safeX: number,
   safeY: number,
   safeW: number,
-  safeH: number
-): { aaMask: Uint8Array; ringMask: Uint8Array } {
+  safeH: number,
+  featherSigma = 1.0
+): { aaMask: Uint8Array; ringMask: Uint8Array; ringMergeMask: Uint8Array } {
   const { coreRx, coreRy } = getStarMetrics(safeW, safeH);
   const cx = safeW / 2;
   const cy = safeH / 2;
@@ -96,12 +135,13 @@ function buildUnblendMasks(
     }
   }
 
-  // 2. Full-frame hollow 3px star boundary seam-heal mask for removelogo
+  // 2. Full-frame hollow 3px star boundary seam-heal mask for removelogo + feathered ring merge mask
   const ringHeader = new TextEncoder().encode(`P5\n${videoWidth} ${videoHeight}\n255\n`);
   const ringMask = new Uint8Array(ringHeader.length + videoWidth * videoHeight);
   ringMask.set(ringHeader, 0);
   const ringOffset = ringHeader.length;
 
+  const ringCropFloat = new Float32Array(safeW * safeH);
   const rOut = 3;
   const rIn = 3;
   const padBox = 5;
@@ -148,11 +188,25 @@ function buildUnblendMasks(
       }
       if (nearEdge) {
         ringMask[ringOffset + gy * videoWidth + gx] = 255;
+        const rx = gx - safeX;
+        const ry = gy - safeY;
+        if (rx >= 0 && rx < safeW && ry >= 0 && ry < safeH) {
+          ringCropFloat[ry * safeW + rx] = 255;
+        }
       }
     }
   }
 
-  return { aaMask, ringMask };
+  const featheredRing = gaussianBlur1D(ringCropFloat, safeW, safeH, Math.max(0.5, featherSigma));
+  const rmHeader = new TextEncoder().encode(`P5\n${safeW} ${safeH}\n255\n`);
+  const ringMergeMask = new Uint8Array(rmHeader.length + safeW * safeH);
+  ringMergeMask.set(rmHeader, 0);
+  const rmOffset = rmHeader.length;
+  for (let i = 0; i < safeW * safeH; i++) {
+    ringMergeMask[rmOffset + i] = Math.round(Math.max(0, Math.min(255, featheredRing[i])));
+  }
+
+  return { aaMask, ringMask, ringMergeMask };
 }
 
 function buildMaskPgm(
@@ -227,6 +281,7 @@ export default function VideoWatermarkRemoverPage() {
   const [preset, setPreset] = useState<string>('veo');
   const [shape, setShape] = useState<WatermarkShape>('star');
   const [eraseMode, setEraseMode] = useState<'unblend' | 'solid'>('unblend');
+  const [feather, setFeather] = useState<number>(1.0);
   
   // Processing state
   const [isLoading, setIsLoading] = useState(false);
@@ -749,44 +804,107 @@ export default function VideoWatermarkRemoverPage() {
       let command: string[];
 
       if (shape === 'star' && eraseMode === 'unblend') {
-        setStatusText('Restoring background with Smart Veo Unblend (zero blur)...');
+        setStatusText('Restoring background with Smart Veo Unblend (1.0px feather)...');
         const aaFile = 'aa_' + Date.now() + '.pgm';
         const ringFile = 'ring_' + Date.now() + '.pgm';
         tempFiles.push(aaFile, ringFile);
 
-        const { aaMask, ringMask } = buildUnblendMasks(meta.width, meta.height, safeX, safeY, safeW, safeH);
+        const { aaMask, ringMask, ringMergeMask } = buildUnblendMasks(
+          meta.width,
+          meta.height,
+          safeX,
+          safeY,
+          safeW,
+          safeH,
+          feather
+        );
         await ffmpeg.writeFile(aaFile, aaMask);
         await ffmpeg.writeFile(ringFile, ringMask);
 
-        const filterComplex = `[0:v]format=gbrp,split=3[orig][work][bgsrc];[work]crop=${safeW}:${safeH}:${safeX}:${safeY},lutrgb=r='clip((val-0.285*255)/0.715,0,255)':g='clip((val-0.285*255)/0.715,0,255)':b='clip((val-0.285*255)/0.715,0,255)'[unb];[bgsrc]crop=${safeW}:${safeH}:${safeX}:${safeY}[bg];[1:v]format=gbrp[m];[bg][unb][m]maskedmerge[patched];[orig][patched]overlay=${safeX}:${safeY},removelogo=filename=${ringFile}${mobileScale},format=yuv420p`;
+        if (feather > 0.05) {
+          const rmFile = 'rm_' + Date.now() + '.pgm';
+          tempFiles.push(rmFile);
+          await ffmpeg.writeFile(rmFile, ringMergeMask);
 
-        command = [
-          '-i', inputFilename,
-          '-i', aaFile,
-          '-filter_complex', filterComplex,
-          '-c:v', 'libx264',
-          '-preset', 'ultrafast',
-          '-tune', 'fastdecode',
-          '-crf', '20',
-          '-pix_fmt', 'yuv420p',
-          '-c:a', 'aac',
-          '-b:a', '128k',
-          outputFilename,
-        ];
-      } else {
-        let filterChain = '';
-        if (shape !== 'rectangle') {
-          setStatusText(`Erasing ${shape} watermark with precision mask...`);
-          const maskFilename = 'mask_' + Date.now() + '.pgm';
-          tempFiles.push(maskFilename);
-          const pgmMask = buildMaskPgm(meta.width, meta.height, safeX, safeY, safeW, safeH, shape);
-          await ffmpeg.writeFile(maskFilename, pgmMask);
-          filterChain = `removelogo=filename=${maskFilename}${mobileScale}`;
+          const sigma = feather.toFixed(1);
+          const filterComplex = `[0:v]format=gbrp,split=3[orig][work][bgsrc];[work]crop=${safeW}:${safeH}:${safeX}:${safeY},lutrgb=r='clip((val-0.285*255)/0.715,0,255)':g='clip((val-0.285*255)/0.715,0,255)':b='clip((val-0.285*255)/0.715,0,255)'[unb];[bgsrc]crop=${safeW}:${safeH}:${safeX}:${safeY}[bg];[1:v]format=gbrp[m];[bg][unb][m]maskedmerge[patched];[orig][patched]overlay=${safeX}:${safeY},removelogo=filename=${ringFile},split[healedfull][hsrc1];[hsrc1]crop=${safeW}:${safeH}:${safeX}:${safeY},split[hc_base][hc_blur_in];[hc_blur_in]gblur=sigma=${sigma}[hc_blur];[2:v]format=gbrp[rm];[hc_base][hc_blur][rm]maskedmerge[softborder];[healedfull][softborder]overlay=${safeX}:${safeY}${mobileScale},format=yuv420p`;
+
+          command = [
+            '-i', inputFilename,
+            '-i', aaFile,
+            '-i', rmFile,
+            '-filter_complex', filterComplex,
+            '-c:v', 'libx264',
+            '-preset', 'ultrafast',
+            '-tune', 'fastdecode',
+            '-crf', '20',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-b:a', '128k',
+            outputFilename,
+          ];
         } else {
-          setStatusText('Erasing watermark with delogo interpolation...');
-          filterChain = `delogo=x=${safeX}:y=${safeY}:w=${safeW}:h=${safeH}${mobileScale}`;
-        }
+          const filterComplex = `[0:v]format=gbrp,split=3[orig][work][bgsrc];[work]crop=${safeW}:${safeH}:${safeX}:${safeY},lutrgb=r='clip((val-0.285*255)/0.715,0,255)':g='clip((val-0.285*255)/0.715,0,255)':b='clip((val-0.285*255)/0.715,0,255)'[unb];[bgsrc]crop=${safeW}:${safeH}:${safeX}:${safeY}[bg];[1:v]format=gbrp[m];[bg][unb][m]maskedmerge[patched];[orig][patched]overlay=${safeX}:${safeY},removelogo=filename=${ringFile}${mobileScale},format=yuv420p`;
 
+          command = [
+            '-i', inputFilename,
+            '-i', aaFile,
+            '-filter_complex', filterComplex,
+            '-c:v', 'libx264',
+            '-preset', 'ultrafast',
+            '-tune', 'fastdecode',
+            '-crf', '20',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-b:a', '128k',
+            outputFilename,
+          ];
+        }
+      } else if (shape !== 'rectangle') {
+        setStatusText(`Erasing ${shape} watermark with precision mask...`);
+        const maskFilename = 'mask_' + Date.now() + '.pgm';
+        tempFiles.push(maskFilename);
+        const pgmMask = buildMaskPgm(meta.width, meta.height, safeX, safeY, safeW, safeH, shape);
+        await ffmpeg.writeFile(maskFilename, pgmMask);
+
+        if (shape === 'star' && feather > 0.05) {
+          const { ringMergeMask } = buildUnblendMasks(meta.width, meta.height, safeX, safeY, safeW, safeH, feather);
+          const rmFile = 'rm_' + Date.now() + '.pgm';
+          tempFiles.push(rmFile);
+          await ffmpeg.writeFile(rmFile, ringMergeMask);
+          const sigma = feather.toFixed(1);
+          const filterComplex = `[0:v]removelogo=filename=${maskFilename},format=gbrp,split[healedfull][hsrc1];[hsrc1]crop=${safeW}:${safeH}:${safeX}:${safeY},split[hc_base][hc_blur_in];[hc_blur_in]gblur=sigma=${sigma}[hc_blur];[1:v]format=gbrp[rm];[hc_base][hc_blur][rm]maskedmerge[softborder];[healedfull][softborder]overlay=${safeX}:${safeY}${mobileScale},format=yuv420p`;
+          command = [
+            '-i', inputFilename,
+            '-i', rmFile,
+            '-filter_complex', filterComplex,
+            '-c:v', 'libx264',
+            '-preset', 'ultrafast',
+            '-tune', 'fastdecode',
+            '-crf', '22',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-b:a', '128k',
+            outputFilename,
+          ];
+        } else {
+          const filterChain = `removelogo=filename=${maskFilename}${mobileScale}`;
+          command = [
+            '-i', inputFilename,
+            '-vf', filterChain,
+            '-c:v', 'libx264',
+            '-preset', 'ultrafast',
+            '-tune', 'fastdecode',
+            '-crf', '22',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-b:a', '128k',
+            outputFilename,
+          ];
+        }
+      } else {
+        setStatusText('Erasing watermark with delogo interpolation...');
+        const filterChain = `delogo=x=${safeX}:y=${safeY}:w=${safeW}:h=${safeH}${mobileScale}`;
         command = [
           '-i', inputFilename,
           '-vf', filterChain,
@@ -1229,6 +1347,23 @@ export default function VideoWatermarkRemoverPage() {
                       />
                     </div>
                   </div>
+
+                  {shape === 'star' && (
+                    <div className="pt-2 border-t space-y-2">
+                      <div className="flex justify-between items-center text-xs">
+                        <Label className="text-[11px] text-muted-foreground font-bold">Edge Feather (Seam Blend)</Label>
+                        <span className="font-mono text-primary font-bold text-xs">{feather.toFixed(1)} px</span>
+                      </div>
+                      <Slider
+                        value={[feather]}
+                        min={0}
+                        max={2.5}
+                        step={0.5}
+                        onValueChange={(val) => setFeather(val[0])}
+                        className="py-1"
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
