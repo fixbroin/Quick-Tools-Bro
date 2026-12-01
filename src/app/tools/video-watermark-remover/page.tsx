@@ -10,9 +10,11 @@ import { Slider } from '@/components/ui/slider';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { 
-  Sparkles, Upload, Download, RefreshCw, Play, CheckCircle2, 
-  HelpCircle, ShieldCheck, Zap, Sliders, ArrowRight, Video, Scissors
+  Sparkles, Upload, Download, RefreshCw, CheckCircle2, 
+  HelpCircle, ShieldCheck, Zap, Sliders, Video, Square, Circle, Minus, Plus
 } from 'lucide-react';
+
+type WatermarkShape = 'star' | 'circle' | 'rectangle';
 
 interface WatermarkBox {
   x: number;
@@ -29,6 +31,193 @@ interface VideoMetadata {
   name: string;
 }
 
+function traceCoreStarPath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  steps = 120
+) {
+  const exp = 2 / 0.70;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const cosT = Math.cos(t);
+    const sinT = Math.sin(t);
+    const px = cx + rx * Math.sign(cosT) * Math.pow(Math.abs(cosT), exp);
+    const py = cy + ry * Math.sign(sinT) * Math.pow(Math.abs(sinT), exp);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+function getStarMetrics(w: number, h: number) {
+  const coreRx = w * 0.42;
+  const coreRy = h * 0.43;
+  const minSide = Math.min(w, h);
+  const pad = Math.max(2, Math.min(6, Math.round(minSide * 0.055), Math.floor(minSide * 0.075)));
+  return { coreRx, coreRy, pad };
+}
+
+function buildUnblendMasks(
+  videoWidth: number,
+  videoHeight: number,
+  safeX: number,
+  safeY: number,
+  safeW: number,
+  safeH: number
+): { aaMask: Uint8Array; ringMask: Uint8Array } {
+  const { coreRx, coreRy } = getStarMetrics(safeW, safeH);
+  const cx = safeW / 2;
+  const cy = safeH / 2;
+  const exp = 0.70;
+
+  // 1. 4x4 supersampled anti-aliased star alpha mask for reverse-alpha unblending (safeW x safeH)
+  const aaHeader = new TextEncoder().encode(`P5\n${safeW} ${safeH}\n255\n`);
+  const aaMask = new Uint8Array(aaHeader.length + safeW * safeH);
+  aaMask.set(aaHeader, 0);
+  const aaOffset = aaHeader.length;
+
+  for (let y = 0; y < safeH; y++) {
+    for (let x = 0; x < safeW; x++) {
+      let cov = 0;
+      for (let sy = 0; sy < 4; sy++) {
+        for (let sx = 0; sx < 4; sx++) {
+          const px = x + (sx + 0.5) / 4 - 0.5;
+          const py = y + (sy + 0.5) / 4 - 0.5;
+          const nx = Math.abs(px - cx) / coreRx;
+          const ny = Math.abs(py - cy) / coreRy;
+          if (Math.pow(nx, exp) + Math.pow(ny, exp) <= 1.0) cov++;
+        }
+      }
+      aaMask[aaOffset + y * safeW + x] = Math.round((cov / 16) * 255);
+    }
+  }
+
+  // 2. Full-frame hollow 3px star boundary seam-heal mask for removelogo
+  const ringHeader = new TextEncoder().encode(`P5\n${videoWidth} ${videoHeight}\n255\n`);
+  const ringMask = new Uint8Array(ringHeader.length + videoWidth * videoHeight);
+  ringMask.set(ringHeader, 0);
+  const ringOffset = ringHeader.length;
+
+  const rOut = 3;
+  const rIn = 3;
+  const padBox = 5;
+  const minX = Math.max(1, safeX - padBox);
+  const maxX = Math.min(videoWidth - 2, safeX + safeW + padBox);
+  const minY = Math.max(1, safeY - padBox);
+  const maxY = Math.min(videoHeight - 2, safeY + safeH + padBox);
+  const localW = maxX - minX + 1;
+  const localH = maxY - minY + 1;
+  const localStar = new Uint8Array(localW * localH);
+
+  const gcx = safeX + cx;
+  const gcy = safeY + cy;
+  for (let ly = 0; ly < localH; ly++) {
+    const gy = minY + ly;
+    for (let lx = 0; lx < localW; lx++) {
+      const gx = minX + lx;
+      const nx = Math.abs(gx - gcx) / coreRx;
+      const ny = Math.abs(gy - gcy) / coreRy;
+      if (Math.pow(nx, exp) + Math.pow(ny, exp) <= 1.0) {
+        localStar[ly * localW + lx] = 1;
+      }
+    }
+  }
+
+  for (let ly = 0; ly < localH; ly++) {
+    const gy = minY + ly;
+    for (let lx = 0; lx < localW; lx++) {
+      const gx = minX + lx;
+      const inStar = localStar[ly * localW + lx] === 1;
+      const rad = inStar ? rIn : rOut;
+      let nearEdge = false;
+      for (let dy = -rad; dy <= rad && !nearEdge; dy++) {
+        const ny = ly + dy;
+        if (ny < 0 || ny >= localH) continue;
+        for (let dx = -rad; dx <= rad; dx++) {
+          const nx = lx + dx;
+          if (nx < 0 || nx >= localW) continue;
+          if (dx * dx + dy * dy <= rad * rad && (localStar[ny * localW + nx] === 1) !== inStar) {
+            nearEdge = true;
+            break;
+          }
+        }
+      }
+      if (nearEdge) {
+        ringMask[ringOffset + gy * videoWidth + gx] = 255;
+      }
+    }
+  }
+
+  return { aaMask, ringMask };
+}
+
+function buildMaskPgm(
+  videoWidth: number,
+  videoHeight: number,
+  safeX: number,
+  safeY: number,
+  safeW: number,
+  safeH: number,
+  shape: WatermarkShape
+): Uint8Array {
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = safeW;
+  maskCanvas.height = safeH;
+  const ctx = maskCanvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not initialize 2D mask canvas.');
+  }
+
+  ctx.clearRect(0, 0, safeW, safeH);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (shape === 'star') {
+    const { coreRx, coreRy, pad } = getStarMetrics(safeW, safeH);
+    traceCoreStarPath(ctx, safeW / 2, safeH / 2, coreRx, coreRy);
+    ctx.fill();
+    ctx.lineWidth = pad * 2;
+    ctx.stroke();
+  } else if (shape === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(
+      safeW / 2,
+      safeH / 2,
+      Math.max(2, safeW / 2 - 1),
+      Math.max(2, safeH / 2 - 1),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  } else {
+    ctx.fillRect(0, 0, safeW, safeH);
+  }
+
+  const imgData = ctx.getImageData(0, 0, safeW, safeH).data;
+  const headerBytes = new TextEncoder().encode(`P5\n${videoWidth} ${videoHeight}\n255\n`);
+  const pgm = new Uint8Array(headerBytes.length + videoWidth * videoHeight);
+  pgm.set(headerBytes, 0);
+
+  const offset = headerBytes.length;
+  for (let dy = 0; dy < safeH; dy++) {
+    const rowStart = offset + (safeY + dy) * videoWidth + safeX;
+    for (let dx = 0; dx < safeW; dx++) {
+      if (imgData[(dy * safeW + dx) * 4 + 3] >= 128) {
+        pgm[rowStart + dx] = 255;
+      }
+    }
+  }
+
+  return pgm;
+}
+
 export default function VideoWatermarkRemoverPage() {
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [originalVideoUrl, setOriginalVideoUrl] = useState<string | null>(null);
@@ -36,6 +225,8 @@ export default function VideoWatermarkRemoverPage() {
   const [previewTime, setPreviewTime] = useState<number>(1);
   const [box, setBox] = useState<WatermarkBox>({ x: 0, y: 0, w: 80, h: 80 });
   const [preset, setPreset] = useState<string>('veo');
+  const [shape, setShape] = useState<WatermarkShape>('star');
+  const [eraseMode, setEraseMode] = useState<'unblend' | 'solid'>('unblend');
   
   // Processing state
   const [isLoading, setIsLoading] = useState(false);
@@ -67,18 +258,18 @@ export default function VideoWatermarkRemoverPage() {
   // 1. Calculate preset coordinates based on video resolution
   const getPresetBox = useCallback((presetKey: string, width: number, height: number): WatermarkBox => {
     if (presetKey === 'veo-portrait' || (presetKey === 'veo' && height > width)) {
-      // Calibrated for Google Veo portrait 9:16
-      const w = Math.round(width * 0.075);
-      const h = Math.round(height * 0.042);
-      const x = Math.round(width * 0.798);
-      const y = Math.round(height * 0.886);
+      // Calibrated for Google Veo portrait 9:16 (center 180px from right & bottom -> 900, 1740 on 1080x1920)
+      const w = Math.round(width * 0.0852);
+      const h = Math.round(height * 0.0479);
+      const x = Math.round(width * 0.7907);
+      const y = Math.round(height * 0.8823);
       return { x, y, w, h };
     } else if (presetKey === 'veo-landscape' || (presetKey === 'veo' && width >= height)) {
-      // Calibrated for Google Veo landscape 16:9
-      const w = Math.round(width * 0.048);
-      const h = Math.round(height * 0.084);
-      const x = Math.round(width * 0.885);
-      const y = Math.round(height * 0.796);
+      // Calibrated for Google Veo landscape 16:9 (center 181px from right & bottom -> 1739, 899 on 1920x1080)
+      const w = Math.round(width * 0.0479);
+      const h = Math.round(height * 0.0852);
+      const x = Math.round(width * 0.8818);
+      const y = Math.round(height * 0.7898);
       return { x, y, w, h };
     } else if (presetKey === 'bottom-right' || presetKey === 'sora') {
       const size = Math.round(Math.min(width, height) * 0.10);
@@ -178,6 +369,8 @@ export default function VideoWatermarkRemoverPage() {
 
       const initialPreset = h > w ? 'veo-portrait' : 'veo-landscape';
       setPreset(initialPreset);
+      setShape('star');
+      setEraseMode('unblend');
       setBox(getPresetBox(initialPreset, w, h));
       setPreviewTime(Math.min(1.5, d / 2));
     };
@@ -254,52 +447,126 @@ export default function VideoWatermarkRemoverPage() {
     const displayY = offsetY + (box.y * scale);
     const displayW = Math.max(8, box.w * scale);
     const displayH = Math.max(8, box.h * scale);
+    const cx = displayX + displayW / 2;
+    const cy = displayY + displayH / 2;
 
-    // Dim mask over video (leaving watermark box clear)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    // Top
-    ctx.fillRect(offsetX, offsetY, rect.renderedW, displayY - offsetY);
-    // Bottom
-    ctx.fillRect(offsetX, displayY + displayH, rect.renderedW, (offsetY + rect.renderedH) - (displayY + displayH));
-    // Left
-    ctx.fillRect(offsetX, displayY, displayX - offsetX, displayH);
-    // Right
-    ctx.fillRect(displayX + displayW, displayY, (offsetX + rect.renderedW) - (displayX + displayW), displayH);
+    if (shape === 'star') {
+      const { coreRx, coreRy, pad } = getStarMetrics(box.w, box.h);
+      const dCoreRx = coreRx * scale;
+      const dCoreRy = coreRy * scale;
+      const dPad = (eraseMode === 'unblend' ? 2 : pad) * scale;
 
-    // Watermark target box tint
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
-    ctx.fillRect(displayX, displayY, displayW, displayH);
+      // 1. Dim video outside star
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.fillRect(offsetX, offsetY, rect.renderedW, rect.renderedH);
 
-    // Solid outer border
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(displayX, displayY, displayW, displayH);
+      // 2. Paint solid red rim slightly outside the star boundary
+      ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      traceCoreStarPath(ctx, cx, cy, dCoreRx, dCoreRy);
+      ctx.fill();
+      ctx.lineWidth = (dPad + 2.2) * 2;
+      ctx.stroke();
 
-    // Inner dashed indicator
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(displayX + 1, displayY + 1, displayW - 2, displayH - 2);
-    ctx.setLineDash([]);
+      // 3. Cut out the exact star area -> crisp 2.2px red star border & clear center
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000000';
+      ctx.strokeStyle = '#000000';
+      traceCoreStarPath(ctx, cx, cy, dCoreRx, dCoreRy);
+      ctx.fill();
+      ctx.lineWidth = dPad * 2;
+      ctx.stroke();
 
-    // Corner grab indicators
-    const corner = 7;
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(displayX - 3, displayY - 3, corner, corner);
-    ctx.fillRect(displayX + displayW - 4, displayY - 3, corner, corner);
-    ctx.fillRect(displayX - 3, displayY + displayH - 4, corner, corner);
-    ctx.fillRect(displayX + displayW - 4, displayY + displayH - 4, corner, corner);
+      // 4. Faint dashed inner star guide
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      traceCoreStarPath(ctx, cx, cy, dCoreRx, dCoreRy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (shape === 'circle') {
+      const rx = Math.max(4, displayW / 2);
+      const ry = Math.max(4, displayH / 2);
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.fillRect(offsetX, offsetY, rect.renderedW, rect.renderedH);
+
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(2, rx - 1.5), Math.max(2, ry - 1.5), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // Dim mask over video (leaving watermark box clear)
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      // Top
+      ctx.fillRect(offsetX, offsetY, rect.renderedW, displayY - offsetY);
+      // Bottom
+      ctx.fillRect(offsetX, displayY + displayH, rect.renderedW, (offsetY + rect.renderedH) - (displayY + displayH));
+      // Left
+      ctx.fillRect(offsetX, displayY, displayX - offsetX, displayH);
+      // Right
+      ctx.fillRect(displayX + displayW, displayY, (offsetX + rect.renderedW) - (displayX + displayW), displayH);
+
+      // Watermark target box tint
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+      ctx.fillRect(displayX, displayY, displayW, displayH);
+
+      // Solid outer border
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(displayX, displayY, displayW, displayH);
+
+      // Inner dashed indicator
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(displayX + 1, displayY + 1, displayW - 2, displayH - 2);
+      ctx.setLineDash([]);
+
+      // Corner grab indicators
+      const corner = 7;
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(displayX - 3, displayY - 3, corner, corner);
+      ctx.fillRect(displayX + displayW - 4, displayY - 3, corner, corner);
+      ctx.fillRect(displayX - 3, displayY + displayH - 4, corner, corner);
+      ctx.fillRect(displayX + displayW - 4, displayY + displayH - 4, corner, corner);
+    }
 
     // Label tag
-    const label = `Erase: ${box.w}x${box.h}px`;
+    ctx.globalCompositeOperation = 'source-over';
+    const shapeLabel = shape === 'star' ? 'Star' : shape === 'circle' ? 'Circle' : 'Erase';
+    const label = `${shapeLabel}: ${box.w}x${box.h}px`;
     ctx.font = 'bold 11px sans-serif';
     const tagW = ctx.measureText(label).width;
+    const tagX = Math.min(offsetX + rect.renderedW - tagW - 10, Math.max(offsetX + 2, displayX));
     const tagY = displayY > 24 ? displayY - 6 : displayY + displayH + 16;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    ctx.fillRect(displayX, tagY - 12, tagW + 8, 16);
+    ctx.fillRect(tagX, tagY - 12, tagW + 8, 16);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, displayX + 4, tagY);
-  }, [box, meta, getVideoRenderRect]);
+    ctx.fillText(label, tagX + 4, tagY);
+  }, [box, meta, shape, eraseMode, getVideoRenderRect]);
 
   // Keep video scrubber in sync
   useEffect(() => {
@@ -389,9 +656,29 @@ export default function VideoWatermarkRemoverPage() {
   // 6. Preset Switcher
   const handleSelectPreset = (key: string) => {
     setPreset(key);
+    if (key === 'veo-portrait' || key === 'veo-landscape' || key === 'veo') {
+      setShape('star');
+      setEraseMode('unblend');
+    } else {
+      setShape('rectangle');
+    }
     if (!meta) return;
     const newBox = getPresetBox(key, meta.width, meta.height);
     setBox(newBox);
+  };
+
+  // Uniformly expand or shrink watermark region around its center
+  const adjustBoxSize = (delta: number) => {
+    if (!meta) return;
+    setBox((prev) => {
+      const nextW = Math.max(12, Math.min(meta.width - 2, prev.w + delta));
+      const nextH = Math.max(12, Math.min(meta.height - 2, prev.h + delta));
+      const cx = prev.x + prev.w / 2;
+      const cy = prev.y + prev.h / 2;
+      const nextX = Math.max(1, Math.min(meta.width - nextW - 1, Math.round(cx - nextW / 2)));
+      const nextY = Math.max(1, Math.min(meta.height - nextH - 1, Math.round(cy - nextH / 2)));
+      return { x: nextX, y: nextY, w: nextW, h: nextH };
+    });
   };
 
   // 7. Manual Numeric Box Adjustment
@@ -446,37 +733,73 @@ export default function VideoWatermarkRemoverPage() {
       const { fetchFile } = await import('@ffmpeg/util');
       const inputFilename = 'input_' + Date.now() + '.mp4';
       const outputFilename = 'clean_' + Date.now() + '.mp4';
+      const tempFiles: string[] = [inputFilename, outputFilename];
 
       await ffmpeg.writeFile(inputFilename, await fetchFile(originalFile));
 
-      setStatusText('Erasing watermark with delogo interpolation...');
-
-      // Precise integer bounding box clamped for FFmpeg delogo requirements
+      // Precise integer bounding box clamped inside frame (1px safe border required for removelogo/delogo)
       const safeX = Math.max(1, Math.min(meta.width - 10, Math.round(box.x)));
       const safeY = Math.max(1, Math.min(meta.height - 10, Math.round(box.y)));
       const safeW = Math.max(8, Math.min(meta.width - safeX - 1, Math.round(box.w)));
       const safeH = Math.max(8, Math.min(meta.height - safeY - 1, Math.round(box.h)));
 
       const isMobile = typeof window !== 'undefined' && (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768);
+      const mobileScale = isMobile && (meta.width > 1920 || meta.height > 1920) ? `,scale='min(1080,iw)':-2` : '';
 
-      // Mobile memory safety: If mobile video is 4K (e.g. 2160x3840), clamp output resolution to 1080p to prevent mobile browser OOM tab reload
-      let filterChain = `delogo=x=${safeX}:y=${safeY}:w=${safeW}:h=${safeH}`;
-      if (isMobile && (meta.width > 1920 || meta.height > 1920)) {
-        filterChain += `,scale='min(1080,iw)':-2`;
+      let command: string[];
+
+      if (shape === 'star' && eraseMode === 'unblend') {
+        setStatusText('Restoring background with Smart Veo Unblend (zero blur)...');
+        const aaFile = 'aa_' + Date.now() + '.pgm';
+        const ringFile = 'ring_' + Date.now() + '.pgm';
+        tempFiles.push(aaFile, ringFile);
+
+        const { aaMask, ringMask } = buildUnblendMasks(meta.width, meta.height, safeX, safeY, safeW, safeH);
+        await ffmpeg.writeFile(aaFile, aaMask);
+        await ffmpeg.writeFile(ringFile, ringMask);
+
+        const filterComplex = `[0:v]format=gbrp,split=3[orig][work][bgsrc];[work]crop=${safeW}:${safeH}:${safeX}:${safeY},lutrgb=r='clip((val-0.285*255)/0.715,0,255)':g='clip((val-0.285*255)/0.715,0,255)':b='clip((val-0.285*255)/0.715,0,255)'[unb];[bgsrc]crop=${safeW}:${safeH}:${safeX}:${safeY}[bg];[1:v]format=gbrp[m];[bg][unb][m]maskedmerge[patched];[orig][patched]overlay=${safeX}:${safeY},removelogo=filename=${ringFile}${mobileScale},format=yuv420p`;
+
+        command = [
+          '-i', inputFilename,
+          '-i', aaFile,
+          '-filter_complex', filterComplex,
+          '-c:v', 'libx264',
+          '-preset', 'ultrafast',
+          '-tune', 'fastdecode',
+          '-crf', '20',
+          '-pix_fmt', 'yuv420p',
+          '-c:a', 'aac',
+          '-b:a', '128k',
+          outputFilename,
+        ];
+      } else {
+        let filterChain = '';
+        if (shape !== 'rectangle') {
+          setStatusText(`Erasing ${shape} watermark with precision mask...`);
+          const maskFilename = 'mask_' + Date.now() + '.pgm';
+          tempFiles.push(maskFilename);
+          const pgmMask = buildMaskPgm(meta.width, meta.height, safeX, safeY, safeW, safeH, shape);
+          await ffmpeg.writeFile(maskFilename, pgmMask);
+          filterChain = `removelogo=filename=${maskFilename}${mobileScale}`;
+        } else {
+          setStatusText('Erasing watermark with delogo interpolation...');
+          filterChain = `delogo=x=${safeX}:y=${safeY}:w=${safeW}:h=${safeH}${mobileScale}`;
+        }
+
+        command = [
+          '-i', inputFilename,
+          '-vf', filterChain,
+          '-c:v', 'libx264',
+          '-preset', 'ultrafast',
+          '-tune', 'fastdecode',
+          '-crf', '22',
+          '-pix_fmt', 'yuv420p',
+          '-c:a', 'aac',
+          '-b:a', '128k',
+          outputFilename,
+        ];
       }
-
-      const command = [
-        '-i', inputFilename,
-        '-vf', filterChain,
-        '-c:v', 'libx264',
-        '-preset', 'ultrafast',
-        '-tune', 'fastdecode',
-        '-crf', '22',
-        '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac',
-        '-b:a', '128k',
-        outputFilename,
-      ];
 
       await ffmpeg.exec(command);
 
@@ -489,11 +812,12 @@ export default function VideoWatermarkRemoverPage() {
       setResultSize(cleanBlob.size);
       setProgress(100);
 
-      try {
-        await ffmpeg.deleteFile(inputFilename);
-        await ffmpeg.deleteFile(outputFilename);
-      } catch (err) {
-        // cleanup
+      for (const f of tempFiles) {
+        try {
+          await ffmpeg.deleteFile(f);
+        } catch {
+          // cleanup
+        }
       }
 
       toast({
@@ -612,10 +936,10 @@ export default function VideoWatermarkRemoverPage() {
               <Card className="overflow-hidden border-primary/20 shadow-md">
                 <CardHeader className="bg-muted/40 p-4 border-b flex flex-row items-center justify-between">
                   <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <Sliders className="h-4 w-4 text-primary" /> Drag or Draw Watermark Box
+                    <Sliders className="h-4 w-4 text-primary" /> Drag or Draw Watermark Area
                   </CardTitle>
                   <span className="text-[11px] text-muted-foreground font-mono">
-                    Box: {box.x}, {box.y} ({box.w}x{box.h})
+                    {shape === 'star' ? '✦ Star' : shape === 'circle' ? '● Circle' : '■ Box'}: {box.x}, {box.y} ({box.w}x{box.h})
                   </span>
                 </CardHeader>
                 <CardContent className="p-2 sm:p-3 bg-black/95 flex flex-col items-center justify-center">
@@ -698,8 +1022,77 @@ export default function VideoWatermarkRemoverPage() {
               </Card>
             </div>
 
-            {/* Right Column: Presets & Controls */}
+            {/* Right Column: Shape, Presets & Controls */}
             <div className="lg:col-span-5 space-y-4">
+              {/* Watermark Shape Selector */}
+              <Card>
+                <CardHeader className="p-4 pb-3">
+                  <CardTitle className="text-sm font-bold flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 text-primary" /> Watermark Shape
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Match the exact watermark shape to avoid square blur around corners
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-4 pt-0 space-y-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    <Button
+                      type="button"
+                      variant={shape === 'star' ? 'default' : 'outline'}
+                      size="sm"
+                      className="text-xs font-medium h-9 gap-1.5"
+                      onClick={() => setShape('star')}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> Star (Veo)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={shape === 'circle' ? 'default' : 'outline'}
+                      size="sm"
+                      className="text-xs font-medium h-9 gap-1.5"
+                      onClick={() => setShape('circle')}
+                    >
+                      <Circle className="h-3.5 w-3.5" /> Circle
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={shape === 'rectangle' ? 'default' : 'outline'}
+                      size="sm"
+                      className="text-xs font-medium h-9 gap-1.5"
+                      onClick={() => setShape('rectangle')}
+                    >
+                      <Square className="h-3.5 w-3.5" /> Box
+                    </Button>
+                  </div>
+
+                  {shape === 'star' && (
+                    <div className="pt-2 border-t space-y-1.5">
+                      <Label className="text-[11px] text-muted-foreground font-bold">Star Removal Mode</Label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant={eraseMode === 'unblend' ? 'default' : 'outline'}
+                          size="sm"
+                          className="text-xs h-8"
+                          onClick={() => setEraseMode('unblend')}
+                        >
+                          ✨ Smart Veo (Zero Blur)
+                        </Button>
+                        <Button
+                          type="button"
+                          variant={eraseMode === 'solid' ? 'default' : 'outline'}
+                          size="sm"
+                          className="text-xs h-8"
+                          onClick={() => setEraseMode('solid')}
+                        >
+                          🎯 Solid Star Mask
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
               {/* 1-Click AI Presets */}
               <Card>
                 <CardHeader className="p-4 pb-3">
@@ -772,8 +1165,30 @@ export default function VideoWatermarkRemoverPage() {
 
               {/* Pixel Fine-Tuning */}
               <Card>
-                <CardHeader className="p-4 pb-2">
+                <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
                   <CardTitle className="text-sm font-bold">Fine-Tune Coordinates (Pixels)</CardTitle>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-xs gap-1"
+                      onClick={() => adjustBoxSize(-4)}
+                      title="Shrink size"
+                    >
+                      <Minus className="h-3 w-3" /> Tighter
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-xs gap-1"
+                      onClick={() => adjustBoxSize(4)}
+                      title="Expand size"
+                    >
+                      <Plus className="h-3 w-3" /> Bigger
+                    </Button>
+                  </div>
                 </CardHeader>
                 <CardContent className="p-4 pt-0 space-y-3">
                   <div className="grid grid-cols-2 gap-3">
