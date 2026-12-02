@@ -19,13 +19,23 @@ interface SelectContextType {
 
 const SelectContext = React.createContext<SelectContextType | null>(null);
 
+const extractText = (node: React.ReactNode): string => {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join('');
+  if (React.isValidElement(node) && node.props && 'children' in node.props) {
+    return extractText(node.props.children as React.ReactNode);
+  }
+  return '';
+};
+
 const getItemsMap = (children: React.ReactNode): Record<string, string> => {
   const map: Record<string, string> = {};
   const traverse = (node: React.ReactNode) => {
     React.Children.forEach(node, (child) => {
       if (!React.isValidElement(child)) return;
       if (child.props && 'value' in child.props) {
-        map[child.props.value] = String(child.props.children || '');
+        map[child.props.value] = extractText(child.props.children).trim();
       }
       if (child.props && child.props.children) {
         traverse(child.props.children);
@@ -205,7 +215,7 @@ const SelectItem = React.forwardRef<
   if (!context) return null;
 
   const isSelected = context.value === value;
-  const label = String(children || '');
+  const label = extractText(children).trim();
 
   // Filter out if search query doesn't match
   if (context.searchQuery) {
@@ -226,14 +236,14 @@ const SelectItem = React.forwardRef<
       type="button"
       onClick={handleSelect}
       className={cn(
-        "relative flex w-full cursor-default select-none items-center rounded-xl py-3 pl-10 pr-4 text-sm outline-none transition-colors hover:bg-muted/60 focus:bg-accent focus:text-accent-foreground text-left",
-        isSelected ? "font-bold bg-primary/5 text-primary" : "text-muted-foreground hover:text-foreground",
+        "relative flex w-full cursor-pointer select-none items-center rounded-lg py-2.5 pl-10 pr-4 text-sm outline-none transition-colors hover:bg-primary/10 hover:text-foreground focus:bg-primary/10 focus:text-foreground text-left",
+        isSelected ? "font-bold bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground" : "text-foreground",
         className
       )}
       {...props}
     >
       <span className="absolute left-3.5 flex h-4 w-4 items-center justify-center">
-        {isSelected && <Check className="h-4 w-4 text-primary stroke-[3px]" />}
+        {isSelected && <Check className="h-4 w-4 stroke-[3px]" />}
       </span>
       <span className="truncate">{children}</span>
     </button>

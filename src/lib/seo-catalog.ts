@@ -437,23 +437,27 @@ export const SEO_MAP: Record<string, SeoEntry> = {
     ]
   },
   '/tools/text-to-speech': {
-    title: 'Text-to-Speech Converter - Free Online TTS Read Aloud',
-    description: 'Convert text to spoken audio online for free. Adjust speech rate, pitch, and choose from multiple voices. 100% private browser-based tool.',
-    guideTitle: 'How to Convert Text to Speech Online',
+    title: 'AI Text-to-Speech Converter - Free Indian & Global Neural Voices MP3',
+    description: 'Convert text to realistic Microsoft Edge Neural speech online for free. Includes all Indian languages (Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Urdu, Indian English) and 300+ global voices with exact-voice MP3 download.',
+    guideTitle: 'How to Convert Text to Neural Speech & Download MP3',
     steps: [
-      'Type or paste your text into the input field.',
-      'Select your preferred voice language from the dropdown menu.',
-      'Adjust the Speech Speed (Rate) and Voice Pitch using the sliders.',
-      'Click Play Speech to start reading aloud. Use Pause or Stop to control playback.'
+      'Type or paste your text (up to 20,000 characters — up to 15+ minutes of audio) or click Load Sample Text.',
+      'Choose Indian Voices or All Global Voices, then filter by language, gender, or search by voice name.',
+      'Adjust Speech Speed (0.5x to 2.0x) and Voice Pitch, and click Test Voice to preview.',
+      'Click Generate & Play to listen, then click Download MP3 to save the exact same neural voice audio.'
     ],
     faqs: [
       {
-        question: 'Are there character limits for the Text-to-Speech tool?',
-        answer: 'There are no strict limits! Because the speech synthesis is processed entirely locally inside your browser, it can handle very long texts without crashing or timed timeouts.'
+        question: 'Does the downloaded MP3 match the exact voice I played?',
+        answer: 'Yes! Both playback and MP3 download use the exact same Microsoft Edge Neural voice engine with your selected voice, speech rate, and pitch settings.'
       },
       {
-        question: 'Does this text-to-speech converter store my typed texts?',
-        answer: 'No. The conversion runs entirely client-side using the browser SpeechSynthesis engine. No texts are sent to any database, preserving 100% user confidentiality.'
+        question: 'Which Indian languages and voices are supported?',
+        answer: 'All 21 Indian Microsoft Neural voices are included: English (India - Neerja Expressive, Neerja, Prabhat), Hindi (Swara, Madhur), Telugu (Shruti, Mohan), Tamil (Pallavi, Valluvar), Kannada (Sapna, Gagan), Malayalam (Sobhana, Midhun), Marathi (Aarohi, Manohar), Gujarati (Dhwani, Niranjan), Bengali (Tanishaa, Bashkar), and Urdu (Gul, Salman), plus 300+ global voices.'
+      },
+      {
+        question: 'Is this AI Text-to-Speech tool free and unlimited?',
+        answer: 'Yes! You can synthesize up to 20,000 characters per conversion (15+ minutes of audio) and download 96kbps MP3 files completely free with no sign-up or API key required.'
       }
     ]
   },

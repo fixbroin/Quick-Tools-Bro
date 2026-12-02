@@ -70,6 +70,7 @@ const pwaConfig = withPWA({
 });
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['msedge-tts', 'ws'],
   async headers() {
     return [
       {
