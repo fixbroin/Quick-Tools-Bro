@@ -690,7 +690,7 @@ export const tools: Tool[] = [
   {
     title: 'Text-to-Speech Converter',
     name: 'Text-to-Speech Converter',
-    description: 'Convert text into spoken audio online. Select from multiple voices, adjust speech speed, and pitch.',
+    description: 'Convert text into natural Indian & global AI voices (Edge Neural TTS) and download studio MP3s.',
     href: '/tools/text-to-speech',
     Icon: Volume2,
   },

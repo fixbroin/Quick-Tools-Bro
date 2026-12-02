@@ -15,6 +15,7 @@ const toolCategories = [
       'AI Video Watermark Remover',
       'PDF to JPG Converter',
       'Text Diff Checker',
+      'Text-to-Speech Converter',
       'Gold Price and Weather',
       'JPG to PDF Converter',
       'Image Compressor',
