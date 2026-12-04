@@ -5,6 +5,7 @@ require('dotenv').config({ path: '.env' });
 
 const staticPages = [
   '/',
+  '/about',
   '/contact',
   '/privacy',
   '/terms',

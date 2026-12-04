@@ -3,10 +3,11 @@ import Link from 'next/link';
 import { InstallPWAButton } from './InstallPWAButton';
 import { tools } from '@/lib/tools';
 import Image from 'next/image';
-import { Mail, Shield, FileText, ChevronRight, ExternalLink } from 'lucide-react';
+import { Mail, Shield, FileText, ChevronRight, ExternalLink, Info } from 'lucide-react';
 import { SITE_CONFIG } from '@/lib/config';
 
 const legalLinks = [
+    { name: 'About Us', href: '/about', icon: Info },
     { name: 'Contact Us', href: '/contact', icon: Mail },
     { name: 'Privacy Policy', href: '/privacy', icon: Shield },
     { name: 'Terms of Use', href: '/terms', icon: FileText },
@@ -43,11 +44,17 @@ export function Footer() {
                     The ultimate all-in-one hub for high-performance browser-based tools. 
                     Simple, fast, and secure file processing right at your fingertips.
                 </p>
-                <div className="flex items-center gap-4 mt-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                        <Shield className="h-5 w-5" />
+                <div className="flex flex-wrap items-center gap-4 mt-2">
+                    <div className="flex items-center gap-2">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                            <Shield className="h-5 w-5" />
+                        </div>
+                        <span className="text-sm font-medium text-muted-foreground">100% Browser-Based Security</span>
                     </div>
-                    <span className="text-sm font-medium text-muted-foreground">100% Browser-Based Security</span>
+                    <a href="mailto:sup@usebro.in" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+                        <Mail className="h-4 w-4" />
+                        sup@usebro.in
+                    </a>
                 </div>
             </div>
 

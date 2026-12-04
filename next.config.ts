@@ -71,8 +71,23 @@ const pwaConfig = withPWA({
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ['msedge-tts', 'ws'],
+  async rewrites() {
+    return [
+      {
+        source: '/.well-known/mcp/server-card.json',
+        destination: '/api/well-known/server-card',
+      },
+    ];
+  },
   async headers() {
     return [
+      {
+        source: '/.well-known/mcp/server-card.json',
+        headers: [
+          { key: 'Content-Type', value: 'application/json; charset=utf-8' },
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+        ],
+      },
       {
         source: '/tools/image-background-remover(.*)',
         headers: [

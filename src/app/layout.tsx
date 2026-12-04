@@ -1,6 +1,7 @@
 
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
+import Link from 'next/link';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { Header } from '@/components/Header';
@@ -10,7 +11,9 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { BottomNavBar } from '@/components/BottomNavBar';
 import { InstallPWAButton } from '@/components/InstallPWAButton';
+import { WebMcpProvider } from '@/components/WebMcpProvider';
 import { SITE_CONFIG, getMetadata } from '@/lib/config';
+import { AGENT_ORG } from '@/lib/agent-docs';
 import { AD_CONFIG } from '@/lib/ad-config';
 import { DownloadGateProvider } from '@/context/DownloadGateContext';
 
@@ -47,18 +50,89 @@ export default function RootLayout({
 }>) {
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": SITE_CONFIG.name,
-    "url": SITE_CONFIG.url,
-    "description": SITE_CONFIG.description,
-    "potentialAction": {
-      "@type": "SearchAction",
-      "target": {
-        "@type": "EntryPoint",
-        "urlTemplate": `${SITE_CONFIG.url}/?s={search_term_string}`
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${SITE_CONFIG.url}/#organization`,
+        "name": SITE_CONFIG.name,
+        "legalName": AGENT_ORG.legalName,
+        "url": SITE_CONFIG.url,
+        "description": SITE_CONFIG.description,
+        "email": AGENT_ORG.email,
+        "logo": {
+          "@type": "ImageObject",
+          "url": AGENT_ORG.logoUrl,
+          "width": 512,
+          "height": 512
+        },
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "customer support",
+          "email": AGENT_ORG.email,
+          "url": `${SITE_CONFIG.url}/contact`,
+          "availableLanguage": ["English", "Hindi"]
+        },
+        "parentOrganization": {
+          "@type": "Organization",
+          "name": AGENT_ORG.parentOrgName,
+          "url": AGENT_ORG.parentOrgUrl
+        },
+        "sameAs": [...AGENT_ORG.sameAs]
       },
-      "query-input": "required name=search_term_string"
-    }
+      {
+        "@type": "WebSite",
+        "@id": `${SITE_CONFIG.url}/#website`,
+        "name": SITE_CONFIG.name,
+        "url": SITE_CONFIG.url,
+        "description": SITE_CONFIG.description,
+        "inLanguage": "en",
+        "publisher": {
+          "@id": `${SITE_CONFIG.url}/#organization`
+        },
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": {
+            "@type": "EntryPoint",
+            "urlTemplate": `${SITE_CONFIG.url}/?s={search_term_string}`
+          },
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "WebApplication",
+        "@id": `${SITE_CONFIG.url}/#webapp`,
+        "name": SITE_CONFIG.name,
+        "url": SITE_CONFIG.url,
+        "description": SITE_CONFIG.description,
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows, macOS, Linux, Android, iOS",
+        "browserRequirements": "Requires an HTML5-compatible web browser.",
+        "provider": {
+          "@id": `${SITE_CONFIG.url}/#organization`
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "CollectionPage",
+        "@id": `${SITE_CONFIG.url}/#webpage`,
+        "url": SITE_CONFIG.url,
+        "name": SITE_CONFIG.title,
+        "description": SITE_CONFIG.description,
+        "isPartOf": {
+          "@id": `${SITE_CONFIG.url}/#website`
+        },
+        "about": {
+          "@id": `${SITE_CONFIG.url}/#organization`
+        },
+        "mainEntity": {
+          "@id": `${SITE_CONFIG.url}/#webapp`
+        }
+      }
+    ]
   };
 
   return (
@@ -70,7 +144,9 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
           rel="stylesheet"
         />
-        <Script
+        <link rel="alternate" type="text/markdown" href="/llms.txt" title="UseBro LLM Site Overview" />
+        <link rel="alternate" type="text/markdown" href="/?format=markdown" title="Markdown Representation" />
+        <script
           id="json-ld"
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -124,6 +200,7 @@ export default function RootLayout({
             disableTransitionOnChange
         >
           <DownloadGateProvider>
+            <WebMcpProvider />
             <ProgressBar />
             <div className="flex min-h-screen flex-col pb-16 md:pb-0">
               <Header />
@@ -147,6 +224,13 @@ export default function RootLayout({
                     FixBro.in
                   </a>
                 </p>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-[11px]">
+                  <Link href="/about" className="hover:text-primary hover:underline">About</Link>
+                  <Link href="/contact" className="hover:text-primary hover:underline">Contact</Link>
+                  <Link href="/privacy" className="hover:text-primary hover:underline">Privacy</Link>
+                  <Link href="/terms" className="hover:text-primary hover:underline">Terms</Link>
+                  <a href={`mailto:${AGENT_ORG.email}`} className="text-primary hover:underline">{AGENT_ORG.email}</a>
+                </div>
               </div>
               <div className="hidden md:block">
                 <Footer />
