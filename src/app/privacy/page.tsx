@@ -15,7 +15,7 @@ export default function PrivacyPolicyPage() {
         <div className="container mx-auto max-w-4xl px-4 py-8">
             <Card className="shadow-lg border-primary/10">
                 <CardHeader className="bg-muted/30 border-b p-6">
-                    <CardTitle className="font-headline text-2xl font-black italic tracking-tight">Privacy Policy</CardTitle>
+                    <h1 className="font-headline text-2xl font-black italic tracking-tight leading-none">Privacy Policy</h1>
                     <CardDescription>Last Updated: {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6 p-6 md:p-8 text-sm leading-relaxed text-foreground/90">

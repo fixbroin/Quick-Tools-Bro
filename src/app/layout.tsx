@@ -97,40 +97,6 @@ export default function RootLayout({
           },
           "query-input": "required name=search_term_string"
         }
-      },
-      {
-        "@type": "WebApplication",
-        "@id": `${SITE_CONFIG.url}/#webapp`,
-        "name": SITE_CONFIG.name,
-        "url": SITE_CONFIG.url,
-        "description": SITE_CONFIG.description,
-        "applicationCategory": "UtilitiesApplication",
-        "operatingSystem": "Windows, macOS, Linux, Android, iOS",
-        "browserRequirements": "Requires an HTML5-compatible web browser.",
-        "provider": {
-          "@id": `${SITE_CONFIG.url}/#organization`
-        },
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        }
-      },
-      {
-        "@type": "CollectionPage",
-        "@id": `${SITE_CONFIG.url}/#webpage`,
-        "url": SITE_CONFIG.url,
-        "name": SITE_CONFIG.title,
-        "description": SITE_CONFIG.description,
-        "isPartOf": {
-          "@id": `${SITE_CONFIG.url}/#website`
-        },
-        "about": {
-          "@id": `${SITE_CONFIG.url}/#organization`
-        },
-        "mainEntity": {
-          "@id": `${SITE_CONFIG.url}/#webapp`
-        }
       }
     ]
   };

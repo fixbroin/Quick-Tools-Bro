@@ -3,13 +3,13 @@ import { tools } from './tools';
 
 export const SITE_CONFIG = {
   name: process.env.NEXT_PUBLIC_SITE_NAME || 'UseBro',
-  title: process.env.NEXT_PUBLIC_SITE_TITLE || 'UseBro - Free Online Web Tools: PDF to JPG, Gold Price Today, Passport Photo Maker, Image Compressor',
-  description: process.env.NEXT_PUBLIC_SITE_DESCRIPTION || 'UseBro.in is a free all-in-one hub for online tools. Convert PDF to JPG (perfect for Aadhar cards), check live Gold prices today in India, crop passport size photos, and compress images online for free with 100% privacy.',
-  url: process.env.NEXT_PUBLIC_SITE_URL || 'https://usebro.in',
+  title: process.env.NEXT_PUBLIC_SITE_TITLE || 'UseBro - 96+ Free Online Web Tools: PDF, Image, Video, AI & Finance Utilities',
+  description: process.env.NEXT_PUBLIC_SITE_DESCRIPTION || 'UseBro.in offers 96+ free, fast, privacy-first online tools that run directly in your browser. Convert PDF to JPG, remove video watermarks, generate AI Text-to-Speech MP3, compress images, check live gold rates, and more with zero signups.',
+  url: (process.env.NEXT_PUBLIC_SITE_URL || 'https://usebro.in').replace(/\/$/, ''),
   image: process.env.NEXT_PUBLIC_SITE_IMAGE || '/android-chrome-512x512.png',
   twitterHandle: process.env.NEXT_PUBLIC_TWITTER_HANDLE || '@UseBro',
-  themeColor: process.env.NEXT_PUBLIC_THEME_COLOR || "#29ABE2",
-  gscId: process.env.NEXT_PUBLIC_GSC_VERIFICATION_ID || "",
+  themeColor: process.env.NEXT_PUBLIC_THEME_COLOR || '#29ABE2',
+  gscId: process.env.NEXT_PUBLIC_GSC_VERIFICATION_ID || '',
 };
 
 // Advanced SEO Engine to generate high-intent search queries that users type on Google
@@ -209,35 +209,38 @@ export function getMetadata({
     }
   }
 
-  const fullTitle = seoTitle ? `${seoTitle} | ${SITE_CONFIG.name}` : SITE_CONFIG.title;
+  const fullTitle = seoTitle
+    ? seoTitle.toLowerCase().includes('usebro') || seoTitle.includes(SITE_CONFIG.name)
+      ? seoTitle
+      : `${seoTitle} | ${SITE_CONFIG.name}`
+    : SITE_CONFIG.title;
   const fullDescription = seoDescription || SITE_CONFIG.description;
-  const url = `${SITE_CONFIG.url}${path}`;
+  const normalizedPath = path ? `/${path.replace(/^\/+|\/+$/g, '')}` : '/';
+  const canonicalPath = normalizedPath === '/' ? '/' : normalizedPath;
+  const url = canonicalPath === '/' ? SITE_CONFIG.url : `${SITE_CONFIG.url}${canonicalPath}`;
 
   return {
     title: fullTitle,
     description: fullDescription,
     manifest: dynamicManifest || '/manifest.json',
+    category: 'Technology',
     keywords: seoKeywords || [
       'free online tools',
       'pdf to jpg converter',
-      'aadhar card pdf to jpg',
-      'gold price today',
+      'ai video watermark remover',
+      'text to speech online',
+      'text diff checker',
+      'image compressor online',
       'passport photo maker',
-      'image compressor',
-      'compress image online',
-      'pdf to jpg free',
-      'today gold rate',
-      'passport size photo editor',
-      'image compression',
-      'quick tools',
-      'online utilities',
+      'gold price today',
       'gst calculator',
       'bmi calculator',
-      'usebro tools'
+      'browser utilities',
+      'usebro tools',
     ],
     metadataBase: new URL(SITE_CONFIG.url),
     alternates: {
-      canonical: (path || '/').replace(/\/$/, '') || '/',
+      canonical: canonicalPath,
     },
     verification: {
         google: SITE_CONFIG.gscId,
@@ -284,52 +287,174 @@ export function getToolJsonLd({
   description,
   url,
   image,
+  applicationCategory = 'UtilitiesApplication',
 }: {
   name: string;
   description: string;
   url: string;
   image?: string;
+  applicationCategory?: string;
 }) {
-  // Generate a stable rating count and value based on tool name hash for organic Google Search ratings
-  let ratingValue = 4.8;
-  let ratingCount = 156;
-  if (name) {
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) {
-      hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    ratingValue = 4.8 + (Math.abs(hash) % 2 === 0 ? 0.1 : 0.0);
-    ratingCount = 120 + (Math.abs(hash) % 230);
-  }
+  const absoluteImage = image
+    ? image.startsWith('http')
+      ? image
+      : `${SITE_CONFIG.url}${image.startsWith('/') ? '' : '/'}${image}`
+    : `${SITE_CONFIG.url}${SITE_CONFIG.image}`;
 
   return {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": name,
-    "description": description,
-    "url": url,
-    "image": image || SITE_CONFIG.image,
-    "applicationCategory": "Utility",
-    "operatingSystem": "Windows, macOS, Android, iOS, Linux",
-    "browserRequirements": "Requires an HTML5-compatible web browser.",
-    "softwareVersion": "1.0.0",
-    "featureList": "Free, browser-based, client-side execution, 100% private, no signups required.",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    '@id': `${url}#app`,
+    name,
+    description,
+    url,
+    image: absoluteImage,
+    inLanguage: 'en',
+    applicationCategory,
+    operatingSystem: 'Windows, macOS, Android, iOS, Linux',
+    browserRequirements: 'Requires an HTML5 and JavaScript-enabled web browser.',
+    isAccessibleForFree: true,
+    featureList: 'Free, browser-based execution, privacy-first local processing, no signups required.',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
     },
-    "aggregateRating": {
-      "@type": "AggregateRating",
-      "ratingValue": ratingValue.toFixed(1),
-      "reviewCount": ratingCount,
-      "bestRating": "5",
-      "worstRating": "1"
+    publisher: {
+      '@id': `${SITE_CONFIG.url}/#organization`,
     },
-    "author": {
-        "@type": "Organization",
-        "name": "UseBro",
-        "url": "https://usebro.in"
-    }
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': `${url}#webpage`,
+    },
+  };
+}
+
+export function getToolSchemaGraph({
+  toolName,
+  title,
+  description,
+  url,
+  applicationCategory = 'UtilitiesApplication',
+  categoryName,
+  categoryId,
+  guideTitle,
+  steps,
+  faqs,
+}: {
+  toolName: string;
+  title: string;
+  description: string;
+  url: string;
+  applicationCategory?: string;
+  categoryName?: string;
+  categoryId?: string;
+  guideTitle: string;
+  steps: string[];
+  faqs: { question: string; answer: string }[];
+}) {
+  const categoryUrl = categoryId ? `${SITE_CONFIG.url}/#${categoryId}` : SITE_CONFIG.url;
+  const breadcrumbItems = [
+    {
+      '@type': 'ListItem',
+      position: 1,
+      name: 'Home',
+      item: SITE_CONFIG.url,
+    },
+    ...(categoryName
+      ? [
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: categoryName,
+            item: categoryUrl,
+          },
+        ]
+      : []),
+    {
+      '@type': 'ListItem',
+      position: categoryName ? 3 : 2,
+      name: toolName,
+      item: url,
+    },
+  ];
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${url}#webpage`,
+        url,
+        name: title,
+        description,
+        inLanguage: 'en',
+        isPartOf: {
+          '@id': `${SITE_CONFIG.url}/#website`,
+        },
+        about: {
+          '@id': `${SITE_CONFIG.url}/#organization`,
+        },
+        mainEntity: {
+          '@id': `${url}#app`,
+        },
+        breadcrumb: {
+          '@id': `${url}#breadcrumb`,
+        },
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${url}#app`,
+        name: toolName,
+        alternateName: title,
+        description,
+        url,
+        image: `${SITE_CONFIG.url}${SITE_CONFIG.image}`,
+        inLanguage: 'en',
+        applicationCategory,
+        operatingSystem: 'Windows, macOS, Android, iOS, Linux',
+        browserRequirements: 'Requires an HTML5 and JavaScript-enabled web browser.',
+        isAccessibleForFree: true,
+        featureList: 'Free, privacy-first browser execution, instant results, no signup required.',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+        publisher: {
+          '@id': `${SITE_CONFIG.url}/#organization`,
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumb`,
+        itemListElement: breadcrumbItems,
+      },
+      {
+        '@type': 'HowTo',
+        '@id': `${url}#howto`,
+        name: guideTitle,
+        description,
+        totalTime: 'PT1M',
+        step: steps.map((stepText, idx) => ({
+          '@type': 'HowToStep',
+          position: idx + 1,
+          name: `Step ${idx + 1}`,
+          text: stepText,
+        })),
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${url}#faq`,
+        mainEntity: faqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
+          },
+        })),
+      },
+    ],
   };
 }

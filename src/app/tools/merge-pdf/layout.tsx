@@ -1,7 +1,5 @@
 
-import { Metadata } from 'next';
-import Script from 'next/script';
-import { SITE_CONFIG, getMetadata, getToolJsonLd } from '@/lib/config';
+import { Metadata } from 'next';import { getMetadata } from '@/lib/config';
 
 export const metadata: Metadata = getMetadata({
   title: 'Merge PDF Files Online - Combine PDF for Free',
@@ -10,25 +8,6 @@ export const metadata: Metadata = getMetadata({
   path: '/tools/merge-pdf',
 });
 
-export default function MergePDFLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const jsonLd = getToolJsonLd({
-    name: 'Merge PDF Online',
-    description: 'A professional tool to combine multiple PDF documents into one single file.',
-    url: `${SITE_CONFIG.url}/tools/merge-pdf`,
-  });
-
-  return (
-    <>
-      <Script
-        id="tool-jsonld"
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      {children}
-    </>
-  );
+export default function MergePDFLayout({ children }: { children: React.ReactNode }) {
+  return children;
 }

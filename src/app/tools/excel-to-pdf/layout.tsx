@@ -1,6 +1,5 @@
 import { Metadata } from 'next';
-import Script from 'next/script';
-import { SITE_CONFIG, getMetadata, getToolJsonLd } from '@/lib/config';
+import { getMetadata } from '@/lib/config';
 
 export const metadata: Metadata = getMetadata({
     title: 'Free Online Excel / CSV to PDF Converter',
@@ -10,19 +9,5 @@ export const metadata: Metadata = getMetadata({
 });
 
 export default function ExcelToPDFLayout({ children }: { children: React.ReactNode }) {
-  const jsonLd = getToolJsonLd({
-    name: 'Free Online Excel / CSV to PDF Converter',
-    description: 'Convert Excel tables or CSV files into formatted PDF tables client-side. Completely free, secure, and instant.',
-    url: `${SITE_CONFIG.url}/tools/excel-to-pdf`,
-  });
-  return (
-    <>
-      <Script
-        id="excel-to-pdf-jsonld"
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      {children}
-    </>
-  );
+  return children;
 }

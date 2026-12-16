@@ -1,3 +1,5 @@
+import { SEO_MAP_EXTRA } from './seo-catalog-extra';
+
 export interface SeoEntry {
   title: string;
   description: string;
@@ -7,6 +9,7 @@ export interface SeoEntry {
 }
 
 export const SEO_MAP: Record<string, SeoEntry> = {
+  ...SEO_MAP_EXTRA,
   '/tools/image-compressor': {
     title: 'Free Online Image Compressor - Compress JPEG & PNG in India',
     description: 'Compress images online without losing quality. Reduce size of JPG, PNG, and WebP files instantly for free. Perfect for government forms, SBI uploads, and website speed optimization.',

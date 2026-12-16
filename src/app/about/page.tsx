@@ -17,9 +17,9 @@ export default function AboutPage() {
     <div className="container mx-auto max-w-4xl px-4 py-8">
       <Card className="shadow-lg border-primary/10">
         <CardHeader className="bg-muted/30 border-b p-6">
-          <CardTitle className="font-headline text-2xl font-black tracking-tight">
+          <h1 className="font-headline text-2xl font-black tracking-tight leading-none">
             About {SITE_CONFIG.name}
-          </CardTitle>
+          </h1>
           <CardDescription>
             Fast, free, and privacy-first web tools running directly in your browser.
           </CardDescription>

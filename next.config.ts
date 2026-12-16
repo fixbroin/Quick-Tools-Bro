@@ -70,6 +70,7 @@ const pwaConfig = withPWA({
 });
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   serverExternalPackages: ['msedge-tts', 'ws'],
   async rewrites() {
     return [

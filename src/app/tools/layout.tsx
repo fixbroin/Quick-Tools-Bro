@@ -6,6 +6,7 @@ import { AdPlacement } from '@/components/AdPlacement';
 import { HostingPromo } from '@/components/HostingPromo';
 import { PromoBanner } from '@/components/PromoBanner';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
+import { ToolSeoHeader } from '@/components/ToolSeoHeader';
 
 export default function ToolsLayout({
   children,
@@ -22,6 +23,7 @@ export default function ToolsLayout({
         </Link>
       </Button>
       <div className="space-y-6">
+        <ToolSeoHeader />
         <AdPlacement position="top" />
         {children}
         <HostingPromo />

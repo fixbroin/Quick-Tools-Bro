@@ -15,7 +15,7 @@ export default function ContactPage() {
         <div className="container mx-auto max-w-4xl px-4 py-8">
             <Card>
                 <CardHeader>
-                    <CardTitle className="font-headline">Contact Us</CardTitle>
+                    <h1 className="font-headline text-2xl font-semibold leading-none tracking-tight">Contact Us</h1>
                     <CardDescription>We'd love to hear from you.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
