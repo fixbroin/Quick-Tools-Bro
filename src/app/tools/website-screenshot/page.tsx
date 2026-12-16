@@ -9,7 +9,6 @@ import {
   Globe, Monitor, Smartphone, Download, RotateCcw, 
   AlertCircle, Sparkles, Loader2, Info, Moon, Sun, Camera
 } from 'lucide-react';
-import ScrollToTop from '@/components/ScrollToTop';
 
 interface Preset {
   name: string;
@@ -643,8 +642,6 @@ export default function WebsiteScreenshotPage() {
           </div>
         </div>
       </div>
-
-      <ScrollToTop />
     </div>
   );
 }

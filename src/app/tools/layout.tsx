@@ -7,6 +7,7 @@ import { HostingPromo } from '@/components/HostingPromo';
 import { PromoBanner } from '@/components/PromoBanner';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { ToolSeoHeader } from '@/components/ToolSeoHeader';
+import ScrollToTop from '@/components/ScrollToTop';
 
 export default function ToolsLayout({
   children,
@@ -31,6 +32,7 @@ export default function ToolsLayout({
         <PromoBanner />
         <SeoSection />
       </div>
+      <ScrollToTop />
     </div>
   );
 }

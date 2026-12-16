@@ -11,7 +11,6 @@ import {
   Eye, Columns, Code, LayoutList, Copy, Check, ChevronLeft, ChevronRight, X, Undo2
 } from 'lucide-react';
 import { SeoSection } from '@/components/SeoSection';
-import ScrollToTop from '@/components/ScrollToTop';
 
 // Presets for demo
 const PRESETS = {
@@ -1418,7 +1417,6 @@ export default function DiffCheckerPage() {
       )}
 
       
-      <ScrollToTop />
     </div>
   );
 }

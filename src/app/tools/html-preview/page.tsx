@@ -10,7 +10,6 @@ import {
   RotateCcw, Sparkles, FileCode, Check, Columns, LayoutList, ExternalLink
 } from 'lucide-react';
 import { SeoSection } from '@/components/SeoSection';
-import ScrollToTop from '@/components/ScrollToTop';
 
 const PRESETS = {
   profileCard: `<!DOCTYPE html>
@@ -524,8 +523,6 @@ export default function HtmlPreviewPage() {
         </div>
 
       </section>
-
-      <ScrollToTop />
     </div>
   );
 }
