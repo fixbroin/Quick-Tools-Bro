@@ -48,7 +48,7 @@ const BANNER_LINKS = [
   'https://fixbro.in',
   'https://play.google.com/store/apps/details?id=com.fixbro.invoicebro&hl=en_IN',
   'https://play.google.com/store/apps/details?id=com.fixbro.chat&hl=en_IN',
-  'https://www.hostinger.com/in?REFERRALCODE=fixbro',
+  
   
 ];
 
