@@ -6,6 +6,7 @@ import { tools } from '@/lib/tools';
 import { Button } from '@/components/ui/button';
 import { AdPlacement } from '@/components/AdPlacement';
 import { HostingPromo } from '@/components/HostingPromo';
+import { PromoBanner } from '@/components/PromoBanner';
 import ScrollToTop from '@/components/ScrollToTop';
 import { SITE_CONFIG } from '@/lib/config';
 import { POPULAR_TOOL_NAMES, TOOL_CATEGORIES, resolveToolsByNames } from '@/lib/tool-categories';
@@ -37,17 +38,6 @@ const FILTER_CHIPS = [
   { label: '👨‍💻 Developer Tools', value: 'developer' },
   { label: '🎓 Student Tools', value: 'student' },
   { label: '📊 Business & Legal', value: 'business' },
-];
-
-const BANNER_LINKS = [
-  
-  'https://play.google.com/store/apps/details?id=com.fixbro.newtalent&hl=en_IN',
-  'https://play.google.com/store/apps/details?id=com.fixbro.newfriend&hl=en_IN',
-  'https://fixbro.in',
-  'https://play.google.com/store/apps/details?id=com.fixbro.invoicebro&hl=en_IN',
-  'https://play.google.com/store/apps/details?id=com.fixbro.chat&hl=en_IN',
-  
-  
 ];
 
 export function HomeToolsClient() {
@@ -112,10 +102,7 @@ export function HomeToolsClient() {
       <AdPlacement position="top" />
 
       <div className="space-y-12">
-        {visibleCategories.map((category, index) => {
-          const bannerIndex = index % BANNER_LINKS.length;
-          const bannerLink = BANNER_LINKS[bannerIndex];
-          return (
+        {visibleCategories.map((category, index) => (
             <section
               key={category.id}
               id={category.id}
@@ -137,23 +124,9 @@ export function HomeToolsClient() {
                 ))}
               </div>
 
-              {process.env.NEXT_PUBLIC_SHOW_BANNERS === 'true' && (
-                <div className="relative w-full h-[180px] sm:h-[250px] md:h-[300px] lg:h-[400px] xl:h-[450px] mt-6 rounded-2xl overflow-hidden border border-primary/10 shadow-sm hover:shadow-md transition-all duration-300 hover:scale-[1.005]">
-                  <span className="absolute top-3 left-3 z-10 px-2 py-0.5 rounded bg-black/60 backdrop-blur-sm text-white text-[9px] font-black tracking-widest uppercase select-none pointer-events-none">
-                    Ad
-                  </span>
-                  <a href={bannerLink} target="_blank" rel="noopener noreferrer" className="block w-full h-full">
-                    <img
-                      src={`/banners/${bannerIndex + 1}.png`}
-                      alt="FixBro Promotion"
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
-                  </a>
-                </div>
-              )}
+              <PromoBanner context="home" categoryIndex={index} />
             </section>
-          );
-        })}
+        ))}
       </div>
 
       <HostingPromo />

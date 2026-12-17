@@ -1,53 +1,70 @@
 
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
-import Link from 'next/link';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
-import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { cn } from '@/lib/utils';
-import { ProgressBar } from '@/components/ProgressBar';
+import { AppShell } from '@/components/AppShell';
 import { ThemeProvider } from '@/components/ThemeProvider';
-import { BottomNavBar } from '@/components/BottomNavBar';
-import { InstallPWAButton } from '@/components/InstallPWAButton';
 import { WebMcpProvider } from '@/components/WebMcpProvider';
 import { SITE_CONFIG, getMetadata } from '@/lib/config';
 import { AGENT_ORG } from '@/lib/agent-docs';
-import { AD_CONFIG } from '@/lib/ad-config';
+import { getPublicSitePayload } from '@/lib/site-settings';
 import { DownloadGateProvider } from '@/context/DownloadGateContext';
+import { SiteSettingsProvider } from '@/context/SiteSettingsContext';
 
-export const metadata: Metadata = {
-  ...getMetadata(),
-  applicationName: SITE_CONFIG.name,
-  manifest: "/manifest.json",
-  authors: [{ name: 'FixBro', url: 'https://fixbro.in' }],
-  creator: 'FixBro',
-  publisher: 'FixBro',
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: SITE_CONFIG.name,
-  },
-  formatDetection: {
-    telephone: false,
-  },
-  icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon-32x32.png',
-    apple: '/apple-touch-icon.png',
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings } = await getPublicSitePayload();
+  const base = getMetadata({
+    title: settings.seo.siteTitle,
+    description: settings.seo.siteDescription,
+    keywords: settings.seo.siteKeywords
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean),
+  });
+
+  return {
+    ...base,
+    applicationName: SITE_CONFIG.name,
+    manifest: '/manifest.json',
+    authors: [{ name: 'FixBro', url: 'https://fixbro.in' }],
+    creator: 'FixBro',
+    publisher: 'FixBro',
+    verification: settings.analytics.gscVerificationId
+      ? { google: settings.analytics.gscVerificationId }
+      : undefined,
+    twitter: {
+      ...base.twitter,
+      creator: settings.seo.twitterHandle || SITE_CONFIG.twitterHandle,
+    },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: 'default',
+      title: SITE_CONFIG.name,
+    },
+    formatDetection: {
+      telephone: false,
+    },
+    icons: {
+      icon: '/favicon.ico',
+      shortcut: '/favicon-32x32.png',
+      apple: '/apple-touch-icon.png',
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: SITE_CONFIG.themeColor,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const sitePayload = await getPublicSitePayload();
+  const { analytics, ads, seo } = sitePayload.settings;
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -116,10 +133,10 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
-        {process.env.NEXT_PUBLIC_GA_ID && (
+        {analytics.gaId && (
           <>
             <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_ID}`}
+              src={`https://www.googletagmanager.com/gtag/js?id=${analytics.gaId}`}
               strategy="afterInteractive"
             />
             <Script id="google-analytics" strategy="afterInteractive">
@@ -127,21 +144,21 @@ export default function RootLayout({
                 window.dataLayer = window.dataLayer || [];
                 function gtag(){dataLayer.push(arguments);}
                 gtag('js', new Date());
-                gtag('config', '${process.env.NEXT_PUBLIC_GA_ID}');
+                gtag('config', '${analytics.gaId}');
               `}
             </Script>
           </>
         )}
-        {AD_CONFIG.enabled && AD_CONFIG.provider === 'adsense' && (
+        {ads.enabled && ads.provider === 'adsense' && ads.adsensePubId && (
           <Script
             async
-            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${AD_CONFIG.adsensePubId}`}
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ads.adsensePubId}`}
             crossOrigin="anonymous"
             strategy="afterInteractive"
             id="adsense-init"
           />
         )}
-        {process.env.NEXT_PUBLIC_CLARITY_ID && (
+        {analytics.clarityId && (
           <Script
             id="clarity-script"
             strategy="afterInteractive"
@@ -151,7 +168,7 @@ export default function RootLayout({
                     c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
                     t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
                     y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-                })(window, document, "clarity", "script", "${process.env.NEXT_PUBLIC_CLARITY_ID}");
+                })(window, document, "clarity", "script", "${analytics.clarityId}");
               `,
             }}
           />
@@ -164,46 +181,13 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
         >
-          <DownloadGateProvider>
-            <WebMcpProvider />
-            <ProgressBar />
-            <div className="flex min-h-screen flex-col pb-16 md:pb-0">
-              <Header />
-              <div className="container mx-auto flex justify-center py-1">
-                  <InstallPWAButton />
-              </div>
-              <main className="flex-1">{children}</main>
-              {/* Mobile-only premium signature attribution */}
-              <div className="block md:hidden py-6 text-center text-xs text-muted-foreground border-t border-border/40 bg-card/50 backdrop-blur-sm">
-                <p className="font-semibold">&copy; {new Date().getFullYear()} {SITE_CONFIG.name}. All rights reserved.</p>
-                <p className="mt-1 flex items-center justify-center gap-1 font-medium">
-                  <span>Made in India with</span>
-                  <span className="text-red-500 animate-pulse">❤️</span>
-                  <span>• A product of</span>
-                  <a 
-                    href="https://fixbro.in" 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="font-bold text-primary hover:underline"
-                  >
-                    FixBro.in
-                  </a>
-                </p>
-                <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-[11px]">
-                  <Link href="/about" className="hover:text-primary hover:underline">About</Link>
-                  <Link href="/contact" className="hover:text-primary hover:underline">Contact</Link>
-                  <Link href="/privacy" className="hover:text-primary hover:underline">Privacy</Link>
-                  <Link href="/terms" className="hover:text-primary hover:underline">Terms</Link>
-                  <a href={`mailto:${AGENT_ORG.email}`} className="text-primary hover:underline">{AGENT_ORG.email}</a>
-                </div>
-              </div>
-              <div className="hidden md:block">
-                <Footer />
-              </div>
-            </div>
-            <BottomNavBar />
-            <Toaster />
-          </DownloadGateProvider>
+          <SiteSettingsProvider initialPayload={sitePayload}>
+            <DownloadGateProvider>
+              <WebMcpProvider />
+              <AppShell>{children}</AppShell>
+              <Toaster />
+            </DownloadGateProvider>
+          </SiteSettingsProvider>
         </ThemeProvider>
       </body>
     </html>

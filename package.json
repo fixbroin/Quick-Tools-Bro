@@ -3,10 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "db:init": "node scripts/ensure-db.js",
+    "predev": "node scripts/ensure-db.js",
     "dev": "next dev -p 9002",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "generate-sitemap": "node sitemapGenerator.js",
+    "prebuild": "node scripts/ensure-db.js",
     "build": "npm run generate-sitemap && next build",
     "postbuild": "node sitemapGenerator.js",
     "start": "next start",

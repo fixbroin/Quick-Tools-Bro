@@ -29,7 +29,7 @@ export default function ToolsLayout({
         {children}
         <HostingPromo />
         <AdPlacement position="bottom" />
-        <PromoBanner />
+        <PromoBanner context="tools" />
         <SeoSection />
       </div>
       <ScrollToTop />

@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { X, Volume2, VolumeX, SkipForward, ArrowRight } from 'lucide-react';
-import { AD_CONFIG } from '@/lib/ad-config';
+import { useSiteSettings } from '@/context/SiteSettingsContext';
 import { Button } from '@/components/ui/button';
 import { AdPlacement } from '@/components/AdPlacement';
 
@@ -37,10 +37,11 @@ export function DownloadGateProvider({ children }: { children: React.ReactNode }
   const [downloadTriggered, setDownloadTriggered] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
 
-  const { downloadAd } = AD_CONFIG;
+  const { settings } = useSiteSettings();
+  const { downloadAd } = settings;
 
   const triggerDownload = (onDownload: () => void, name: string) => {
-    if (!downloadAd.enabled) {
+    if (!downloadAd.enabled || (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'))) {
       onDownload();
       return;
     }
@@ -118,7 +119,7 @@ export function DownloadGateProvider({ children }: { children: React.ReactNode }
     if (!downloadAd.enabled) return;
 
     const handleGlobalClick = (e: MouseEvent) => {
-      if (window.isBypassingGate) return;
+      if (window.isBypassingGate || window.location.pathname.startsWith('/admin')) return;
 
       const target = e.target as HTMLElement;
 

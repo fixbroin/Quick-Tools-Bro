@@ -3,14 +3,21 @@ import Link from 'next/link';
 import { ChevronDown, ShieldCheck, Globe, Zap, HelpCircle } from 'lucide-react';
 import { HomeToolsClient } from '@/components/HomeToolsClient';
 import { SITE_CONFIG, getMetadata } from '@/lib/config';
+import { getPublicSitePayload } from '@/lib/site-settings';
 import { tools } from '@/lib/tools';
 import { POPULAR_TOOL_NAMES, resolveToolsByNames } from '@/lib/tool-categories';
 
-export const metadata: Metadata = getMetadata({
-  title: SITE_CONFIG.title,
-  description: SITE_CONFIG.description,
-  path: '/',
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings } = await getPublicSitePayload();
+  return getMetadata({
+    title: settings.seo.siteTitle || SITE_CONFIG.title,
+    description: settings.seo.siteDescription || SITE_CONFIG.description,
+    keywords: settings.seo.siteKeywords
+      ? settings.seo.siteKeywords.split(',').map((k) => k.trim()).filter(Boolean)
+      : undefined,
+    path: '/',
+  });
+}
 
 const HOME_FAQS = [
   {

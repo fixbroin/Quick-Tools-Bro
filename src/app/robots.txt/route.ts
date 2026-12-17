@@ -11,6 +11,8 @@ export function GET() {
     'Allow: /.well-known/',
     'Allow: /llms.txt',
     'Allow: /api/mcp',
+    'Disallow: /admin',
+    'Disallow: /api/admin',
     'Disallow: /api/screenshot',
     'Disallow: /api/shorten',
     'Disallow: /api/tts',
