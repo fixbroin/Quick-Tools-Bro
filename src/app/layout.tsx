@@ -111,7 +111,6 @@ export default function RootLayout({
           rel="stylesheet"
         />
         <link rel="alternate" type="text/markdown" href="/llms.txt" title="UseBro LLM Site Overview" />
-        <link rel="alternate" type="text/markdown" href="/?format=markdown" title="Markdown Representation" />
         <script
           id="json-ld"
           type="application/ld+json"

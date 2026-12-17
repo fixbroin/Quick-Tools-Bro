@@ -5,6 +5,14 @@ const STATIC_EXT_RE = /\.(?:png|jpe?g|gif|svg|webp|ico|css|js|mjs|map|wasm|mp4|w
 
 export function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+  const rawHost = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '').toLowerCase();
+  const host = rawHost.split(':')[0];
+
+  // Canonicalize www.usebro.in -> https://usebro.in with 308 permanent redirect
+  if (host === 'www.usebro.in') {
+    const targetUrl = new URL(`${pathname}${request.nextUrl.search}`, 'https://usebro.in');
+    return NextResponse.redirect(targetUrl, 308);
+  }
 
   if (
     pathname.startsWith('/_next') ||

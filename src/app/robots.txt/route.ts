@@ -14,6 +14,7 @@ export function GET() {
     'Disallow: /api/screenshot',
     'Disallow: /api/shorten',
     'Disallow: /api/tts',
+    'Disallow: /*?s=',
     '',
     `Sitemap: ${SITE_CONFIG.url}/sitemap.xml`,
     '',

@@ -9,6 +9,7 @@ export function GET(request: NextRequest) {
     status,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
+      'X-Robots-Tag': 'noindex, follow',
       Vary: 'Accept',
       Link: getLinkHeaderValue(path),
       'Cache-Control': 'public, max-age=300, s-maxage=3600',
