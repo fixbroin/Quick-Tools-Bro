@@ -40,9 +40,7 @@ const FILTER_CHIPS = [
 ];
 
 const BANNER_LINKS = [
-  'https://www.hostinger.com/in?REFERRALCODE=fixbro',
-  'https://www.hostinger.com/in?REFERRALCODE=fixbro',
-  'https://www.hostinger.com/in?REFERRALCODE=fixbro',
+  
   'https://play.google.com/store/apps/details?id=com.fixbro.newtalent&hl=en_IN',
   'https://play.google.com/store/apps/details?id=com.fixbro.newfriend&hl=en_IN',
   'https://fixbro.in',
